@@ -13,13 +13,12 @@ export interface CelebrationConfig {
   volume: number;
 }
 
-// Stunning default victory photo (gold trophy / celebratory glow)
-export const DEFAULT_PHOTO =
-  'https://images.unsplash.com/photo-1578269174936-2709b6aeb913?auto=format&fit=crop&w=1200&q=80';
+// Permanent default celebration photo
+export const DEFAULT_PHOTO = '/photo.png';
 
 export const DEFAULT_CONFIG: CelebrationConfig = {
   title: 'CONGRATULATIONS!',
-  subtitle: 'The Champion Has Arrived • True Topper Moment',
+  subtitle: 'The Champion Has Arrived • True Legend Moment 🎉',
   shakeIntensity: 'high',
   strobeEnabled: true,
   confettiEnabled: true,
@@ -30,7 +29,11 @@ export const DEFAULT_CONFIG: CelebrationConfig = {
 export function getSavedPhoto(): string {
   if (typeof window === 'undefined') return DEFAULT_PHOTO;
   try {
-    return localStorage.getItem(PHOTO_STORAGE_KEY) || DEFAULT_PHOTO;
+    const saved = localStorage.getItem(PHOTO_STORAGE_KEY);
+    if (!saved || saved.includes('unsplash.com')) {
+      return DEFAULT_PHOTO;
+    }
+    return saved;
   } catch {
     return DEFAULT_PHOTO;
   }

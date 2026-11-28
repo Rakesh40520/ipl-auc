@@ -210,7 +210,7 @@ export const PhotoSpotlight: React.FC<PhotoSpotlightProps> = ({
           <img
             src={photoUrl}
             alt="Celebration Spotlight"
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 select-none"
+            className="w-full h-full object-cover object-top sm:object-center transition-transform duration-300 group-hover:scale-105 select-none"
             onError={() => onPhotoChange(DEFAULT_PHOTO)}
           />
 
