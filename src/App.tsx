@@ -1,190 +1,223 @@
-import React, { useState, useEffect } from 'react';
-import { Navbar } from './components/Navbar';
-import { Hero } from './components/Hero';
-import { BrandMarquee } from './components/BrandMarquee';
-import { AudioVoiceNote } from './components/AudioVoiceNote';
-import { SubjectDirectory } from './components/SubjectDirectory';
-import { NotesComparison } from './components/NotesComparison';
-import { Eli5Interactive } from './components/Eli5Interactive';
-import { GpaCalculator } from './components/GpaCalculator';
-import { PricingTiers } from './components/PricingTiers';
-import { Testimonials } from './components/Testimonials';
-import { TopperVault } from './components/TopperVault';
-import { FaqSection } from './components/FaqSection';
-import { Footer } from './components/Footer';
-import { LiveActivityToast } from './components/LiveActivityToast';
-import { BookingModal } from './components/BookingModal';
-import { MyBookingsModal } from './components/MyBookingsModal';
-import { AdminPortal } from './components/AdminPortal';
-import { Subject, PricingTier, Booking } from './types';
-import { getBookings } from './utils/storage';
-import { sounds } from './utils/audio';
-import { Calendar, Sparkles } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { PhotoSpotlight } from './components/PhotoSpotlight';
+import { AudioController } from './components/AudioController';
+import { VisualEffects } from './components/VisualEffects';
+import { StartScreen } from './components/StartScreen';
+import { audioEngine, AudioMetrics } from './utils/audioEngine';
+import { getSavedPhoto, savePhoto, getSavedConfig, saveConfig, CelebrationConfig } from './utils/storage';
+import { Maximize2, Minimize2, Sparkles, Volume2, Shield } from 'lucide-react';
+import confetti from 'canvas-confetti';
 
 export function App() {
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [isBookingOpen, setIsBookingOpen] = useState(false);
-  const [isMyBookingsOpen, setIsMyBookingsOpen] = useState(false);
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [photoUrl, setPhotoUrl] = useState<string>(getSavedPhoto());
+  const [config, setConfig] = useState<CelebrationConfig>(getSavedConfig());
+  const [metrics, setMetrics] = useState<AudioMetrics>({
+    bassEnergy: 0,
+    midEnergy: 0,
+    trebleEnergy: 0,
+    overallVolume: 0,
+    isBeatHit: false
+  });
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Selected state when triggering booking from subject/tier/concept cards
-  const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
-  const [selectedTier, setSelectedTier] = useState<PricingTier | null>(null);
-  const [selectedConceptTopic, setSelectedConceptTopic] = useState<string>('');
+  // References for physics-based screen shake
+  const shakeContainerRef = useRef<HTMLDivElement>(null);
+  const shakeVelocityRef = useRef({ x: 0, y: 0, rot: 0, scale: 1 });
 
-  // Toast notification
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // Save config changes to localStorage
+  const updateConfig = (newPartial: Partial<CelebrationConfig>) => {
+    setConfig((prev) => {
+      const updated = { ...prev, ...newPartial };
+      saveConfig(updated);
+      return updated;
+    });
+  };
 
-  // Load initial bookings from localStorage
+  const handlePhotoChange = (newUrl: string) => {
+    setPhotoUrl(newUrl);
+    savePhoto(newUrl);
+  };
+
+  // 1. GLOBAL CLIPBOARD PASTE (Ctrl+V anywhere to paste photo!)
   useEffect(() => {
-    setBookings(getBookings());
+    const handlePaste = (e: ClipboardEvent) => {
+      if (!e.clipboardData) return;
+      const items = e.clipboardData.items;
+
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith('image/')) {
+          const file = items[i].getAsFile();
+          if (file) {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+              const result = event.target?.result as string;
+              if (result) {
+                handlePhotoChange(result);
+                // Celebration confetti on paste
+                confetti({
+                  particleCount: 50,
+                  spread: 80,
+                  origin: { y: 0.6 }
+                });
+              }
+            };
+            reader.readAsDataURL(file);
+          }
+          break;
+        }
+      }
+    };
+
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
   }, []);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4500);
-  };
+  // 2. REAL-TIME AUDIO-REACTIVE SCREEN SHAKE ENGINE
+  useEffect(() => {
+    let animId: number;
 
-  const handleOpenBooking = (subject?: Subject, tier?: PricingTier, concept?: string) => {
-    sounds.playTap();
-    if (subject) setSelectedSubject(subject);
-    if (tier) setSelectedTier(tier);
-    if (concept) setSelectedConceptTopic(concept);
-    setIsBookingOpen(true);
-  };
+    const updatePhysicsShake = () => {
+      animId = requestAnimationFrame(updatePhysicsShake);
 
-  const handleBookingConfirmed = (newBooking: Booking) => {
-    setBookings(prev => [newBooking, ...prev]);
-    showToast(`🎉 Session booked successfully! Reference: ${newBooking.id}`);
-  };
+      const m = audioEngine.getMetrics();
+      setMetrics(m);
 
-  const scrollToSection = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
+      if (!shakeContainerRef.current) return;
+
+      if (config.shakeIntensity === 'off' || !audioEngine.isPlaying) {
+        shakeContainerRef.current.style.transform = 'translate3d(0, 0, 0) scale(1) rotate(0deg)';
+        return;
+      }
+
+      // Intensity multipliers
+      const mult = 
+        config.shakeIntensity === 'low' ? 6 :
+        config.shakeIntensity === 'medium' ? 12 :
+        config.shakeIntensity === 'high' ? 22 :
+        36; // 'insane'
+
+      const bass = m.bassEnergy;
+      const isBeat = m.isBeatHit;
+
+      // Random jitter proportional to bass energy and beat drops
+      const intensity = bass * mult * (isBeat ? 1.6 : 1.0);
+      const angle = (Math.random() - 0.5) * Math.PI * 2;
+      const dx = Math.cos(angle) * intensity;
+      const dy = Math.sin(angle) * intensity;
+      const rot = (Math.random() - 0.5) * (intensity * 0.12);
+      const scale = 1 + (bass * 0.04);
+
+      // Smooth interpolation
+      shakeContainerRef.current.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(3)}) rotate(${rot.toFixed(2)}deg)`;
+    };
+
+    animId = requestAnimationFrame(updatePhysicsShake);
+    return () => cancelAnimationFrame(animId);
+  }, [config.shakeIntensity]);
+
+  // Fullscreen toggle
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+      setIsFullscreen(true);
+    } else {
+      document.exitFullscreen().catch(() => {});
+      setIsFullscreen(false);
     }
   };
 
+  const handleStart = async () => {
+    setHasStarted(true);
+    await audioEngine.play();
+  };
+
   return (
-    <div className="min-h-screen bg-[#06070a] text-slate-100 flex flex-col selection:bg-indigo-500 selection:text-white relative">
+    <div className="min-h-screen bg-[#030305] text-white overflow-hidden relative select-none">
       
-      {/* Toast Alert Banner */}
-      {toastMessage && (
-        <div className="fixed top-24 right-4 z-50 p-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold text-xs sm:text-sm shadow-2xl flex items-center gap-2.5 animate-bounce border border-emerald-400/40">
-          <Sparkles className="w-5 h-5 text-amber-300" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Top Navbar */}
-      <Navbar
-        onOpenBooking={() => handleOpenBooking()}
-        onOpenMyBookings={() => setIsMyBookingsOpen(true)}
-        onOpenAdmin={() => setIsAdminOpen(true)}
-        bookingsCount={bookings.length}
+      {/* Visual Effects & Confetti Layer */}
+      <VisualEffects
+        isBeatHit={metrics.isBeatHit}
+        bassEnergy={metrics.bassEnergy}
+        confettiEnabled={config.confettiEnabled}
+        strobeEnabled={config.strobeEnabled}
+        theme={config.theme}
       />
 
-      {/* Main Page Flow */}
-      <main className="flex-1">
+      {/* Main Audio-Reactive Screen Shake Wrapper */}
+      <div 
+        ref={shakeContainerRef}
+        className="min-h-screen flex flex-col justify-between py-4 pb-28 transition-transform ease-out will-change-transform"
+      >
         
-        {/* 1. High Impact Hero */}
-        <Hero
-          onOpenBooking={() => handleOpenBooking()}
-          onScrollToSubjects={() => scrollToSection('subjects')}
-          onScrollToCalculator={() => scrollToSection('calculator')}
-        />
+        {/* Top Celebration Bar */}
+        <header className="max-w-6xl mx-auto w-full px-4 flex items-center justify-between z-30">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-black shadow-lg shadow-amber-500/30">
+              <Sparkles className="w-5 h-5 fill-slate-950" />
+            </div>
+            <div>
+              <span className="font-extrabold text-sm sm:text-base text-white tracking-tight flex items-center gap-1.5">
+                LIVE CELEBRATION
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
+              </span>
+              <p className="text-[10px] text-slate-400 font-medium">Screen shakes to the beat of the song</p>
+            </div>
+          </div>
 
-        {/* 2. Interactive Audio Voice Note Gimmick */}
-        <AudioVoiceNote
-          onBookCall={() => handleOpenBooking()}
-        />
+          {/* Top Controls: Fullscreen & Theme */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={toggleFullscreen}
+              className="p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-white/10 transition-colors cursor-pointer"
+              title="Toggle Fullscreen Celebration"
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+          </div>
+        </header>
 
-        {/* 3. Animated Campus & Platform Logo Marquee */}
-        <BrandMarquee />
-
-        {/* 4. Subject & Concept Directory */}
-        <SubjectDirectory
-          onSelectSubject={(subject) => handleOpenBooking(subject, undefined, subject.keyConcepts[0])}
-        />
-
-        {/* 5. Notes Contrast Comparison Gimmick */}
-        <NotesComparison
-          onBookSession={() => handleOpenBooking()}
-        />
-
-        {/* 6. Interactive ELI5 Concept Demo Player */}
-        <Eli5Interactive
-          onBookConcept={(conceptTitle) => handleOpenBooking(undefined, undefined, conceptTitle)}
-        />
-
-        {/* 7. Interactive GPA Booster Calculator Gimmick */}
-        <div id="calculator">
-          <GpaCalculator
-            onBookRecommended={(sub, tier) => handleOpenBooking(undefined, undefined, `${sub} Concept Booster`)}
+        {/* Central Featured Photo Spotlight */}
+        <main className="flex-1 flex items-center justify-center py-4 z-20">
+          <PhotoSpotlight
+            photoUrl={photoUrl}
+            onPhotoChange={handlePhotoChange}
+            bassEnergy={metrics.bassEnergy}
+            isBeatHit={metrics.isBeatHit}
+            theme={config.theme}
+            title={config.title}
+            subtitle={config.subtitle}
+            onTitleChange={(title) => updateConfig({ title })}
+            onSubtitleChange={(subtitle) => updateConfig({ subtitle })}
           />
-        </div>
+        </main>
 
-        {/* 8. Transparent Pricing & Session Tiers */}
-        <PricingTiers
-          onSelectTier={(tier) => handleOpenBooking(undefined, tier)}
-        />
-
-        {/* 9. Verified Student Scorecard Testimonials */}
-        <Testimonials />
-
-        {/* 10. Free Topper Revision Vault */}
-        <TopperVault />
-
-        {/* 11. Frequently Asked Questions */}
-        <FaqSection />
-
-      </main>
-
-      {/* Footer */}
-      <Footer
-        onOpenBooking={() => handleOpenBooking()}
-        onOpenAdmin={() => setIsAdminOpen(true)}
-      />
-
-      {/* Floating Bottom Live Activity Notification */}
-      <LiveActivityToast />
-
-      {/* Floating Quick Book Pill */}
-      <div className="fixed bottom-6 right-6 z-30">
-        <button
-          onClick={() => handleOpenBooking()}
-          className="px-5 py-3.5 rounded-2xl shimmer-button text-white font-black text-sm shadow-2xl shadow-indigo-600/50 hover:scale-105 active:scale-95 transition-all flex items-center gap-2.5 cursor-pointer border border-indigo-400/40"
-        >
-          <Calendar className="w-4 h-4 text-amber-300" />
-          <span>Book Rahul (₹199+)</span>
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-        </button>
       </div>
 
-      {/* Modals & Portals */}
-      <BookingModal
-        isOpen={isBookingOpen}
-        onClose={() => setIsBookingOpen(false)}
-        initialSubject={selectedSubject}
-        initialTier={selectedTier}
-        initialConceptTopic={selectedConceptTopic}
-        onBookingConfirmed={handleBookingConfirmed}
+      {/* Floating Audio & Shake Controller at the bottom */}
+      <AudioController
+        shakeIntensity={config.shakeIntensity}
+        onShakeIntensityChange={(shakeIntensity) => updateConfig({ shakeIntensity })}
+        strobeEnabled={config.strobeEnabled}
+        onStrobeToggle={() => updateConfig({ strobeEnabled: !config.strobeEnabled })}
+        confettiEnabled={config.confettiEnabled}
+        onConfettiToggle={() => updateConfig({ confettiEnabled: !config.confettiEnabled })}
+        theme={config.theme}
+        onThemeChange={(theme) => updateConfig({ theme })}
+        volume={config.volume}
+        onVolumeChange={(volume) => {
+          updateConfig({ volume });
+          audioEngine.setVolume(volume);
+        }}
       />
 
-      <MyBookingsModal
-        isOpen={isMyBookingsOpen}
-        onClose={() => setIsMyBookingsOpen(false)}
-        bookings={bookings}
-        onBookingsUpdated={setBookings}
-        onNewBookingClick={() => handleOpenBooking()}
-      />
-
-      <AdminPortal
-        isOpen={isAdminOpen}
-        onClose={() => setIsAdminOpen(false)}
-        bookings={bookings}
-        onBookingsUpdated={setBookings}
-      />
+      {/* Start Overlay Screen on Initial Open (satisfies user interaction audio autoplay requirements) */}
+      {!hasStarted && (
+        <StartScreen
+          onStart={handleStart}
+          title={config.title}
+        />
+      )}
 
     </div>
   );
