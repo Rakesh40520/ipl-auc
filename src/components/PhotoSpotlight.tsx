@@ -277,7 +277,14 @@ export const PhotoSpotlight: React.FC<PhotoSpotlightProps> = ({
             muted={isVideoMuted}
             playsInline
             preload="auto"
-            className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-102 select-none"
+            disablePictureInPicture
+            disableRemotePlayback
+            className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-102 select-none will-change-transform"
+            style={{
+              transform: 'translateZ(0)',
+              backfaceVisibility: 'hidden',
+              WebkitBackfaceVisibility: 'hidden'
+            }}
             onError={handleSelectDefaultVideo}
           />
 

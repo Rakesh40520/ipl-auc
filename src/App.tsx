@@ -66,15 +66,22 @@ export function App() {
     return () => window.removeEventListener('paste', handlePaste);
   }, []);
 
-  // 2. REAL-TIME GENTLE AUDIO-REACTIVE SCREEN GROOVE ENGINE
+  // 2. REAL-TIME GENTLE AUDIO-REACTIVE SCREEN GROOVE ENGINE (Optimized for max video frame rate)
   useEffect(() => {
     let animId: number;
+    let lastStateUpdate = 0;
 
     const updatePhysicsShake = () => {
       animId = requestAnimationFrame(updatePhysicsShake);
 
       const m = audioEngine.getMetrics();
-      setMetrics(m);
+      const now = performance.now();
+
+      // Throttle React state re-renders to 30fps or on beat drops to preserve max video decoding FPS
+      if (now - lastStateUpdate > 33 || m.isBeatHit) {
+        lastStateUpdate = now;
+        setMetrics(m);
+      }
 
       if (!shakeContainerRef.current) return;
 
