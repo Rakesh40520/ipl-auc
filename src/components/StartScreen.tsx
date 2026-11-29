@@ -40,7 +40,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onStart, title }) => {
             {title}
           </h2>
           <p className="text-xs sm:text-sm text-slate-300">
-            Real-time bass screen shaking, celebration music, and live video spotlight.
+            Smooth bass groove, celebration music, and live video spotlight.
           </p>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold">
             <Music className="w-3.5 h-3.5" />
@@ -58,7 +58,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onStart, title }) => {
         </button>
 
         <p className="text-[11px] text-slate-400">
-          Tip: You can press <span className="text-amber-300 font-mono font-bold">Ctrl + V</span> anywhere on the screen to paste or upload media!
+          Tip: Celebration video loops automatically • Admin passcode required for uploads
         </p>
 
       </div>

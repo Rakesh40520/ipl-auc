@@ -1,10 +1,11 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Upload, Sparkles, Crown, Image as ImageIcon, Video as VideoIcon, Volume2, VolumeX, RotateCcw, Check, Flame } from 'lucide-react';
-import { DEFAULT_MEDIA_URL, DEFAULT_MEDIA_TYPE, DEFAULT_PHOTO } from '../utils/storage';
+import { Upload, Sparkles, Crown, Video as VideoIcon, Volume2, VolumeX, RotateCcw, Check, Lock, ShieldCheck } from 'lucide-react';
+import { DEFAULT_VIDEO_URL } from '../utils/storage';
+import { AuthModal } from './AuthModal';
 
 interface PhotoSpotlightProps {
   mediaUrl: string;
-  mediaType: 'video' | 'image';
+  mediaType?: 'video' | 'image';
   onMediaChange: (newUrl: string, newType: 'video' | 'image') => void;
   bassEnergy: number;
   isBeatHit: boolean;
@@ -17,7 +18,6 @@ interface PhotoSpotlightProps {
 
 export const PhotoSpotlight: React.FC<PhotoSpotlightProps> = ({
   mediaUrl,
-  mediaType,
   onMediaChange,
   bassEnergy,
   isBeatHit,
@@ -35,14 +35,17 @@ export const PhotoSpotlight: React.FC<PhotoSpotlightProps> = ({
   const [toastMessage, setToastMessage] = useState('');
   const [isVideoMuted, setIsVideoMuted] = useState(true);
 
-  const isVideo = mediaType === 'video' || mediaUrl.endsWith('.mp4') || mediaUrl.endsWith('.webm') || mediaUrl.startsWith('data:video/');
+  // Hardcoded Authentication state
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [pendingUploadFile, setPendingUploadFile] = useState<File | null>(null);
 
   // Autoplay video smoothly on mount or change
   useEffect(() => {
-    if (isVideo && videoRef.current) {
+    if (videoRef.current) {
       videoRef.current.play().catch(() => {});
     }
-  }, [mediaUrl, isVideo]);
+  }, [mediaUrl]);
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -50,46 +53,67 @@ export const PhotoSpotlight: React.FC<PhotoSpotlightProps> = ({
     setTimeout(() => setShowToast(false), 2500);
   };
 
-  // File upload handler (supports both videos and images)
-  const handleFile = (file: File) => {
-    if (file.type.startsWith('video/')) {
-      const url = URL.createObjectURL(file);
-      onMediaChange(url, 'video');
-      triggerToast("🎬 Video uploaded & set in spotlight!");
-    } else if (file.type.startsWith('image/')) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const result = e.target?.result as string;
-        if (result) {
-          onMediaChange(result, 'image');
-          triggerToast("🎉 Photo updated & saved!");
-        }
-      };
-      reader.readAsDataURL(file);
+  // Perform the actual video file upload
+  const applyVideoFile = (file: File) => {
+    if (!file.type.startsWith('video/')) {
+      alert('Only video uploads are allowed (MP4, WebM). Images are disabled.');
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    onMediaChange(url, 'video');
+    triggerToast("🎬 Video uploaded & set in spotlight!");
+  };
+
+  // Request upload (checks auth first)
+  const handleUploadRequest = () => {
+    if (isAdminAuthenticated) {
+      fileInputRef.current?.click();
     } else {
-      alert('Please upload a video (MP4, WebM) or image (PNG, JPG, WebP)');
+      setPendingUploadFile(null);
+      setIsAuthModalOpen(true);
     }
   };
 
-  // Drag and drop handlers
+  // Drag and drop handler (checks auth)
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFile(e.dataTransfer.files[0]);
+      const file = e.dataTransfer.files[0];
+      if (!file.type.startsWith('video/')) {
+        alert('Only video uploads are allowed (MP4, WebM).');
+        return;
+      }
+      if (isAdminAuthenticated) {
+        applyVideoFile(file);
+      } else {
+        setPendingUploadFile(file);
+        setIsAuthModalOpen(true);
+      }
     }
   };
 
-  // Switch to Default Celebration Video
-  const handleSelectDefaultVideo = () => {
-    onMediaChange(DEFAULT_MEDIA_URL, 'video');
-    triggerToast("🎬 Celebration Video active!");
+  // Successful Auth callback
+  const handleAuthSuccess = () => {
+    setIsAdminAuthenticated(true);
+    setIsAuthModalOpen(false);
+    triggerToast("🔓 Admin authorized!");
+
+    if (pendingUploadFile) {
+      applyVideoFile(pendingUploadFile);
+      setPendingUploadFile(null);
+    } else {
+      // Trigger file picker
+      setTimeout(() => {
+        fileInputRef.current?.click();
+      }, 200);
+    }
   };
 
-  // Switch to Default Honoree Photo
-  const handleSelectDefaultPhoto = () => {
-    onMediaChange(DEFAULT_PHOTO, 'image');
-    triggerToast("📸 Honoree Photo active!");
+  // Reset to default celebration video
+  const handleSelectDefaultVideo = () => {
+    onMediaChange(DEFAULT_VIDEO_URL, 'video');
+    triggerToast("🎬 Default Celebration Video active!");
   };
 
   // Toggle Video Sound
@@ -109,28 +133,28 @@ export const PhotoSpotlight: React.FC<PhotoSpotlightProps> = ({
       case 'gold':
         return {
           border: 'border-amber-400/80',
-          glow: 'shadow-[0_0_50px_rgba(245,158,11,0.5)]',
+          glow: 'shadow-[0_0_40px_rgba(245,158,11,0.4)]',
           badge: 'bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-600 text-slate-950',
           titleColor: 'from-amber-200 via-yellow-300 to-amber-500'
         };
       case 'neon':
         return {
           border: 'border-fuchsia-500',
-          glow: 'shadow-[0_0_50px_rgba(236,72,153,0.5)]',
+          glow: 'shadow-[0_0_40px_rgba(236,72,153,0.4)]',
           badge: 'bg-gradient-to-r from-pink-500 via-fuchsia-500 to-indigo-600 text-white',
           titleColor: 'from-pink-300 via-fuchsia-400 to-indigo-400'
         };
       case 'cyber':
         return {
           border: 'border-cyan-400',
-          glow: 'shadow-[0_0_50px_rgba(6,182,212,0.5)]',
+          glow: 'shadow-[0_0_40px_rgba(6,182,212,0.4)]',
           badge: 'bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-black',
           titleColor: 'from-cyan-300 via-teal-300 to-blue-400'
         };
       case 'fire':
         return {
           border: 'border-rose-500',
-          glow: 'shadow-[0_0_50px_rgba(244,63,94,0.6)]',
+          glow: 'shadow-[0_0_40px_rgba(244,63,94,0.5)]',
           badge: 'bg-gradient-to-r from-red-600 via-orange-500 to-yellow-500 text-white',
           titleColor: 'from-rose-400 via-orange-400 to-yellow-300'
         };
@@ -139,11 +163,11 @@ export const PhotoSpotlight: React.FC<PhotoSpotlightProps> = ({
 
   const themeStyle = getThemeStyles();
 
-  // Dynamic bass scale factor for the spotlight frame
-  const bassScale = 1 + (bassEnergy * 0.08);
+  // Gentle, reduced bass scale factor for the spotlight frame
+  const bassScale = 1 + (bassEnergy * 0.025);
 
   return (
-    <div className="relative flex flex-col items-center justify-center text-center my-4 max-w-4xl mx-auto px-4">
+    <div className="relative flex flex-col items-center justify-center text-center my-3 max-w-4xl mx-auto px-4">
       
       {/* Toast alert */}
       {showToast && (
@@ -153,18 +177,28 @@ export const PhotoSpotlight: React.FC<PhotoSpotlightProps> = ({
         </div>
       )}
 
+      {/* Admin Passcode Modal */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => {
+          setIsAuthModalOpen(false);
+          setPendingUploadFile(null);
+        }}
+        onSuccess={handleAuthSuccess}
+      />
+
       {/* Floating Crown above the frame */}
       <div 
         className="mb-2 relative transition-transform duration-100 ease-out"
-        style={{ transform: `scale(${isBeatHit ? 1.25 : 1.0})` }}
+        style={{ transform: `scale(${isBeatHit ? 1.15 : 1.0})` }}
       >
-        <div className="p-3 rounded-full bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 shadow-2xl shadow-amber-500/50 flex items-center justify-center">
-          <Crown className="w-8 h-8 fill-slate-950 animate-bounce" />
+        <div className="p-2.5 rounded-full bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 shadow-xl shadow-amber-500/40 flex items-center justify-center">
+          <Crown className="w-7 h-7 fill-slate-950 animate-bounce" />
         </div>
       </div>
 
       {/* Editable Celebration Titles */}
-      <div className="mb-4 space-y-1.5 max-w-2xl">
+      <div className="mb-4 space-y-1 max-w-2xl">
         {isEditingTitle ? (
           <div className="flex flex-col gap-2 bg-slate-900/90 p-4 rounded-2xl border border-slate-700">
             <input
@@ -196,91 +230,76 @@ export const PhotoSpotlight: React.FC<PhotoSpotlightProps> = ({
             className="cursor-pointer group select-none"
           >
             <h1 
-              className={`text-4xl sm:text-6xl md:text-7xl font-black tracking-tight font-display bg-gradient-to-r ${themeStyle.titleColor} bg-clip-text text-transparent drop-shadow-lg transition-transform duration-75`}
-              style={{ transform: `scale(${1 + (bassEnergy * 0.05)})` }}
+              className={`text-3xl sm:text-5xl md:text-6xl font-black tracking-tight font-display bg-gradient-to-r ${themeStyle.titleColor} bg-clip-text text-transparent drop-shadow-lg transition-transform duration-150`}
+              style={{ transform: `scale(${1 + (bassEnergy * 0.02)})` }}
             >
               {title}
             </h1>
-            <p className="text-xs sm:text-base text-slate-300 font-semibold mt-1 tracking-wide group-hover:text-amber-300 transition-colors">
+            <p className="text-xs sm:text-sm text-slate-300 font-semibold mt-1 tracking-wide group-hover:text-amber-300 transition-colors">
               {subtitle} <span className="text-[10px] opacity-60 ml-1">✏️ (click to edit)</span>
             </p>
           </div>
         )}
       </div>
 
-      {/* THE FEATURED SPOTLIGHT FRAME (Audio-reactive scale & glow) */}
+      {/* THE FEATURED SPOTLIGHT FRAME (Gentle audio-reactive scale & subtle tilt) */}
       <div 
         onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
         onDragLeave={() => setIsDragOver(false)}
         onDrop={handleDrop}
-        className={`relative group rounded-3xl p-3 border-4 transition-all duration-75 ease-out ${themeStyle.border} ${themeStyle.glow} ${
+        className={`relative group rounded-3xl p-2.5 border-4 transition-all duration-150 ease-out ${themeStyle.border} ${themeStyle.glow} ${
           isDragOver ? 'scale-105 border-emerald-400' : ''
         }`}
         style={{
-          transform: `scale(${bassScale}) rotate(${isBeatHit ? (Math.random() * 2 - 1) * 2 : 0}deg)`,
+          transform: `scale(${bassScale}) rotate(${isBeatHit ? (Math.random() - 0.5) * 0.6 : 0}deg)`,
           boxShadow: isBeatHit 
-            ? '0 0 80px rgba(255, 215, 0, 0.8), 0 0 120px rgba(255, 0, 128, 0.6)' 
+            ? '0 0 50px rgba(255, 215, 0, 0.6), 0 0 80px rgba(255, 0, 128, 0.4)' 
             : undefined
         }}
       >
         {/* Pulsating Beat Ring behind spotlight */}
         <div 
-          className="absolute -inset-4 rounded-3xl opacity-60 blur-xl pointer-events-none transition-all duration-100"
+          className="absolute -inset-3 rounded-3xl opacity-50 blur-lg pointer-events-none transition-all duration-150"
           style={{
             background: `radial-gradient(circle, ${isBeatHit ? '#ffffff' : '#6366f1'} 0%, transparent 70%)`,
-            transform: `scale(${1 + (bassEnergy * 0.35)})`
+            transform: `scale(${1 + (bassEnergy * 0.2)})`
           }}
         />
 
-        {/* The Media Container (Video or Photo) */}
+        {/* The Pure Video Container (All images removed) */}
         <div className="relative w-64 sm:w-72 md:w-80 aspect-[9/16] max-h-[58vh] rounded-2xl overflow-hidden bg-slate-950 shadow-2xl border border-white/10">
           
-          {isVideo ? (
-            <video
-              ref={videoRef}
-              src={mediaUrl}
-              autoPlay
-              loop
-              muted={isVideoMuted}
-              playsInline
-              preload="auto"
-              className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105 select-none"
-              onError={() => onMediaChange(DEFAULT_MEDIA_URL, 'video')}
-            />
-          ) : (
-            <img
-              src={mediaUrl}
-              alt="Celebration Spotlight"
-              className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105 select-none"
-              onError={() => onMediaChange(DEFAULT_MEDIA_URL, 'video')}
-            />
-          )}
+          <video
+            ref={videoRef}
+            src={mediaUrl || DEFAULT_VIDEO_URL}
+            autoPlay
+            loop
+            muted={isVideoMuted}
+            playsInline
+            preload="auto"
+            className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-102 select-none"
+            onError={handleSelectDefaultVideo}
+          />
 
           {/* Golden VIP Corner Badge */}
-          <div className={`absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-black shadow-lg ${themeStyle.badge}`}>
-            {isVideo ? '★ VIP LIVE VIDEO ★' : '★ VIP CELEBRATION ★'}
+          <div className={`absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-black shadow-lg ${themeStyle.badge}`}>
+            ★ VIP LIVE VIDEO ★
           </div>
 
           {/* Audio toggle for video (top right) */}
-          {isVideo ? (
-            <button
-              onClick={toggleVideoSound}
-              className="absolute top-3 right-3 p-2 rounded-full bg-black/60 hover:bg-black/90 backdrop-blur-md text-amber-400 border border-white/20 transition-transform active:scale-90 cursor-pointer"
-              title={isVideoMuted ? "Unmute video sound" : "Mute video sound"}
-            >
-              {isVideoMuted ? <VolumeX className="w-4 h-4 text-slate-300" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
-            </button>
-          ) : (
-            <div className="absolute top-3 right-3 p-1.5 rounded-full bg-black/60 backdrop-blur-md text-amber-400 border border-white/20">
-              <Sparkles className="w-5 h-5" />
-            </div>
-          )}
+          <button
+            onClick={toggleVideoSound}
+            className="absolute top-3 right-3 p-2 rounded-full bg-black/60 hover:bg-black/90 backdrop-blur-md text-amber-400 border border-white/20 transition-transform active:scale-90 cursor-pointer"
+            title={isVideoMuted ? "Unmute video sound" : "Mute video sound"}
+          >
+            {isVideoMuted ? <VolumeX className="w-4 h-4 text-slate-300" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+          </button>
 
-          {/* Bottom Overlay Pill on Media */}
+          {/* Bottom Overlay Pill on Video */}
           <div className="absolute bottom-4 inset-x-4 p-3 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 text-left flex items-center justify-between">
             <div>
               <span className="text-[10px] uppercase font-bold text-amber-400 block tracking-wider">
-                Honoree Of The Day
+                Honoree Live Spotlight
               </span>
               <span className="text-sm font-extrabold text-white block truncate">
                 {title}
@@ -294,48 +313,34 @@ export const PhotoSpotlight: React.FC<PhotoSpotlightProps> = ({
 
       </div>
 
-      {/* Helper Bar: Quick Switchers & Upload Actions */}
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 text-xs">
+      {/* Helper Bar: Video Switcher & Auth Upload */}
+      <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 text-xs">
         
-        {/* Toggle Celebration Video Button */}
+        {/* Default Celebration Video Button */}
         <button
           onClick={handleSelectDefaultVideo}
-          className={`px-3.5 py-1.5 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer font-bold ${
-            isVideo && mediaUrl === DEFAULT_MEDIA_URL
-              ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-md'
-              : 'bg-slate-900/90 hover:bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
-          }`}
+          className="px-3.5 py-1.5 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer font-bold bg-amber-500 text-slate-950 border-amber-300 shadow-md"
           title="Play Celebration Video in Spotlight"
         >
           <VideoIcon className="w-3.5 h-3.5" />
           <span>Celebration Video</span>
         </button>
 
-        {/* Toggle Honoree Photo Button */}
+        {/* Upload Video with Hardcoded Auth Button */}
         <button
-          onClick={handleSelectDefaultPhoto}
-          className={`px-3.5 py-1.5 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer font-bold ${
-            !isVideo && mediaUrl === DEFAULT_PHOTO
-              ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-md'
-              : 'bg-slate-900/90 hover:bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+          onClick={handleUploadRequest}
+          className={`px-3.5 py-1.5 rounded-xl border text-white font-bold flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm ${
+            isAdminAuthenticated
+              ? 'bg-emerald-600/90 hover:bg-emerald-500 border-emerald-400'
+              : 'bg-slate-900 hover:bg-slate-800 border-slate-700'
           }`}
-          title="Switch to Honoree Photo"
+          title="Upload new video (Admin passcode required)"
         >
-          <ImageIcon className="w-3.5 h-3.5" />
-          <span>Honoree Photo</span>
+          {isAdminAuthenticated ? <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" /> : <Lock className="w-3.5 h-3.5 text-amber-400" />}
+          <span>{isAdminAuthenticated ? 'Upload Video' : 'Upload Video (Auth)'}</span>
         </button>
 
-        {/* Upload file button (Video or Image) */}
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm"
-          title="Upload your own video clip or photo"
-        >
-          <Upload className="w-3.5 h-3.5 text-indigo-400" />
-          <span>Upload Media</span>
-        </button>
-
-        {/* Reset */}
+        {/* Reset Button */}
         <button
           onClick={handleSelectDefaultVideo}
           title="Reset to default celebration video"
@@ -344,15 +349,15 @@ export const PhotoSpotlight: React.FC<PhotoSpotlightProps> = ({
           <RotateCcw className="w-3.5 h-3.5" />
         </button>
 
-        {/* Hidden File Input */}
+        {/* Hidden File Input (Strictly video only) */}
         <input
           ref={fileInputRef}
           type="file"
-          accept="video/*,image/*"
+          accept="video/mp4,video/webm,video/*"
           className="hidden"
           onChange={(e) => {
             if (e.target.files && e.target.files[0]) {
-              handleFile(e.target.files[0]);
+              applyVideoFile(e.target.files[0]);
             }
           }}
         />

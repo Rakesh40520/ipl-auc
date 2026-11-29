@@ -4,15 +4,13 @@ import { AudioController } from './components/AudioController';
 import { VisualEffects } from './components/VisualEffects';
 import { StartScreen } from './components/StartScreen';
 import { audioEngine, AudioMetrics } from './utils/audioEngine';
-import { getSavedMedia, saveMedia, getSavedConfig, saveConfig, CelebrationConfig } from './utils/storage';
+import { getSavedVideo, saveVideo, getSavedConfig, saveConfig, CelebrationConfig } from './utils/storage';
 import { Maximize2, Minimize2, Sparkles, Volume2, Shield } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 export function App() {
   const [hasStarted, setHasStarted] = useState(false);
-  const initialMedia = getSavedMedia();
-  const [mediaUrl, setMediaUrl] = useState<string>(initialMedia.url);
-  const [mediaType, setMediaType] = useState<'video' | 'image'>(initialMedia.type);
+  const [mediaUrl, setMediaUrl] = useState<string>(getSavedVideo());
   const [config, setConfig] = useState<CelebrationConfig>(getSavedConfig());
   const [metrics, setMetrics] = useState<AudioMetrics>({
     bassEnergy: 0,
@@ -23,7 +21,7 @@ export function App() {
   });
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // References for physics-based screen shake
+  // References for physics-based smooth screen groove
   const shakeContainerRef = useRef<HTMLDivElement>(null);
   const shakeVelocityRef = useRef({ x: 0, y: 0, rot: 0, scale: 1 });
 
@@ -36,46 +34,26 @@ export function App() {
     });
   };
 
-  const handleMediaChange = (newUrl: string, newType: 'video' | 'image') => {
+  const handleMediaChange = (newUrl: string) => {
     setMediaUrl(newUrl);
-    setMediaType(newType);
-    saveMedia(newUrl, newType);
+    saveVideo(newUrl);
   };
 
-  // 1. GLOBAL CLIPBOARD PASTE (Ctrl+V anywhere to paste photo or video!)
+  // 1. GLOBAL CLIPBOARD PASTE (Strictly video only)
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
       if (!e.clipboardData) return;
       const items = e.clipboardData.items;
 
       for (let i = 0; i < items.length; i++) {
-        if (items[i].type.startsWith('image/')) {
-          const file = items[i].getAsFile();
-          if (file) {
-            const reader = new FileReader();
-            reader.onload = (event) => {
-              const result = event.target?.result as string;
-              if (result) {
-                handleMediaChange(result, 'image');
-                // Celebration confetti on paste
-                confetti({
-                  particleCount: 50,
-                  spread: 80,
-                  origin: { y: 0.6 }
-                });
-              }
-            };
-            reader.readAsDataURL(file);
-          }
-          break;
-        } else if (items[i].type.startsWith('video/')) {
+        if (items[i].type.startsWith('video/')) {
           const file = items[i].getAsFile();
           if (file) {
             const url = URL.createObjectURL(file);
-            handleMediaChange(url, 'video');
+            handleMediaChange(url);
             confetti({
-              particleCount: 50,
-              spread: 80,
+              particleCount: 40,
+              spread: 70,
               origin: { y: 0.6 }
             });
           }
@@ -88,7 +66,7 @@ export function App() {
     return () => window.removeEventListener('paste', handlePaste);
   }, []);
 
-  // 2. REAL-TIME AUDIO-REACTIVE SCREEN SHAKE ENGINE
+  // 2. REAL-TIME GENTLE AUDIO-REACTIVE SCREEN GROOVE ENGINE
   useEffect(() => {
     let animId: number;
 
@@ -101,30 +79,39 @@ export function App() {
       if (!shakeContainerRef.current) return;
 
       if (config.shakeIntensity === 'off' || !audioEngine.isPlaying) {
-        shakeContainerRef.current.style.transform = 'translate3d(0, 0, 0) scale(1) rotate(0deg)';
+        shakeVelocityRef.current.x += (0 - shakeVelocityRef.current.x) * 0.2;
+        shakeVelocityRef.current.y += (0 - shakeVelocityRef.current.y) * 0.2;
+        shakeVelocityRef.current.rot += (0 - shakeVelocityRef.current.rot) * 0.2;
+        shakeVelocityRef.current.scale += (1 - shakeVelocityRef.current.scale) * 0.2;
+        shakeContainerRef.current.style.transform = `translate3d(${shakeVelocityRef.current.x.toFixed(2)}px, ${shakeVelocityRef.current.y.toFixed(2)}px, 0) scale(${shakeVelocityRef.current.scale.toFixed(3)}) rotate(${shakeVelocityRef.current.rot.toFixed(2)}deg)`;
         return;
       }
 
-      // Intensity multipliers
+      // Reduced, smooth intensity multipliers
       const mult = 
-        config.shakeIntensity === 'low' ? 6 :
-        config.shakeIntensity === 'medium' ? 12 :
-        config.shakeIntensity === 'high' ? 22 :
-        36; // 'insane'
+        config.shakeIntensity === 'low' ? 1.8 :
+        config.shakeIntensity === 'medium' ? 3.5 :
+        config.shakeIntensity === 'high' ? 6.0 :
+        9.0; // 'insane'
 
       const bass = m.bassEnergy;
       const isBeat = m.isBeatHit;
 
-      // Random jitter proportional to bass energy and beat drops
-      const intensity = bass * mult * (isBeat ? 1.6 : 1.0);
+      // Gentle groove proportional to bass energy
+      const intensity = bass * mult * (isBeat ? 1.3 : 1.0);
       const angle = (Math.random() - 0.5) * Math.PI * 2;
-      const dx = Math.cos(angle) * intensity;
-      const dy = Math.sin(angle) * intensity;
-      const rot = (Math.random() - 0.5) * (intensity * 0.12);
-      const scale = 1 + (bass * 0.04);
+      const targetDx = Math.cos(angle) * intensity;
+      const targetDy = Math.sin(angle) * intensity;
+      const targetRot = (Math.random() - 0.5) * (intensity * 0.04);
+      const targetScale = 1 + (bass * 0.015);
 
-      // Smooth interpolation
-      shakeContainerRef.current.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(3)}) rotate(${rot.toFixed(2)}deg)`;
+      // Smooth damping interpolation (prevents violent teleporting jitter)
+      shakeVelocityRef.current.x += (targetDx - shakeVelocityRef.current.x) * 0.25;
+      shakeVelocityRef.current.y += (targetDy - shakeVelocityRef.current.y) * 0.25;
+      shakeVelocityRef.current.rot += (targetRot - shakeVelocityRef.current.rot) * 0.25;
+      shakeVelocityRef.current.scale += (targetScale - shakeVelocityRef.current.scale) * 0.25;
+
+      shakeContainerRef.current.style.transform = `translate3d(${shakeVelocityRef.current.x.toFixed(2)}px, ${shakeVelocityRef.current.y.toFixed(2)}px, 0) scale(${shakeVelocityRef.current.scale.toFixed(3)}) rotate(${shakeVelocityRef.current.rot.toFixed(2)}deg)`;
     };
 
     animId = requestAnimationFrame(updatePhysicsShake);
@@ -176,7 +163,7 @@ export function App() {
                 LIVE CELEBRATION
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
               </span>
-              <p className="text-[10px] text-slate-400 font-medium">Screen shakes to the beat of the song</p>
+              <p className="text-[10px] text-slate-400 font-medium">Screen grooves smoothly to the bass</p>
             </div>
           </div>
 
@@ -192,12 +179,11 @@ export function App() {
           </div>
         </header>
 
-        {/* Central Featured Spotlight (Video or Photo) */}
+        {/* Central Featured Live Video Spotlight */}
         <main className="flex-1 flex items-center justify-center py-4 z-20">
           <PhotoSpotlight
             mediaUrl={mediaUrl}
-            mediaType={mediaType}
-            onMediaChange={handleMediaChange}
+            onMediaChange={(url) => handleMediaChange(url)}
             bassEnergy={metrics.bassEnergy}
             isBeatHit={metrics.isBeatHit}
             theme={config.theme}

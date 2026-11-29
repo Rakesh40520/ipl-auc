@@ -144,15 +144,15 @@ export const AudioController: React.FC<AudioControllerProps> = ({
           {/* Shake Intensity Selector */}
           <div className="space-y-1.5">
             <label className="font-bold text-slate-300 block uppercase tracking-wider text-[11px]">
-              Screen Shake Intensity (Driven by Real Song Bass):
+              Screen Groove & Shake (Driven by Song Bass):
             </label>
             <div className="grid grid-cols-5 gap-1.5 font-bold">
               {[
                 { id: 'off', label: 'Off' },
-                { id: 'low', label: 'Mild' },
-                { id: 'medium', label: 'Club' },
-                { id: 'high', label: 'HEAVY' },
-                { id: 'insane', label: 'INSANE 💥' },
+                { id: 'low', label: 'Gentle ✨' },
+                { id: 'medium', label: 'Groove' },
+                { id: 'high', label: 'Club' },
+                { id: 'insane', label: 'High 💥' },
               ].map((s) => (
                 <button
                   key={s.id}

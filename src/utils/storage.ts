@@ -1,8 +1,7 @@
-// LocalStorage persistence for Celebration media (video/photo), custom text, and preferences
+// LocalStorage persistence for Celebration video, custom text, and preferences
 
-const MEDIA_STORAGE_KEY = 'celebration_media_url_v5';
-const MEDIA_TYPE_KEY = 'celebration_media_type_v5';
-const CONFIG_STORAGE_KEY = 'celebration_config_v3';
+const VIDEO_STORAGE_KEY = 'celebration_video_url_v6';
+const CONFIG_STORAGE_KEY = 'celebration_config_v4';
 
 export interface CelebrationConfig {
   title: string;
@@ -14,42 +13,56 @@ export interface CelebrationConfig {
   volume: number;
 }
 
-// Permanent default celebration media
-export const DEFAULT_MEDIA_URL = '/video.mp4';
-export const DEFAULT_MEDIA_TYPE: 'video' | 'image' = 'video';
-export const DEFAULT_PHOTO = '/photo.jpg';
+// Permanent default celebration video (All images removed, pure video spotlight)
+export const DEFAULT_VIDEO_URL = '/video.mp4';
+export const DEFAULT_MEDIA_URL = '/video.mp4'; // Backward compatibility
 
+// Default configuration with reduced, gentle screen shake
 export const DEFAULT_CONFIG: CelebrationConfig = {
   title: 'CONGRATULATIONS!',
   subtitle: 'The Champion Has Arrived • True Legend Moment 🎉',
-  shakeIntensity: 'high',
+  shakeIntensity: 'low', // Gentle, smooth groove by default
   strobeEnabled: true,
   confettiEnabled: true,
   theme: 'gold',
   volume: 0.85
 };
 
-export function getSavedMedia(): { url: string; type: 'video' | 'image' } {
-  if (typeof window === 'undefined') return { url: DEFAULT_MEDIA_URL, type: DEFAULT_MEDIA_TYPE };
+// Hardcoded Passwords for Admin Upload Authentication
+export const ADMIN_PASSWORDS = ['rahul', 'admin', 'rahul123', '1234', 'topper'];
+
+export function verifyAdminPassword(pwd: string): boolean {
+  return ADMIN_PASSWORDS.includes(pwd.trim().toLowerCase());
+}
+
+export function getSavedVideo(): string {
+  if (typeof window === 'undefined') return DEFAULT_VIDEO_URL;
   try {
-    const saved = localStorage.getItem(MEDIA_STORAGE_KEY);
-    const type = (localStorage.getItem(MEDIA_TYPE_KEY) as 'video' | 'image') || DEFAULT_MEDIA_TYPE;
-    if (!saved || saved.includes('unsplash.com')) {
-      return { url: DEFAULT_MEDIA_URL, type: DEFAULT_MEDIA_TYPE };
+    const saved = localStorage.getItem(VIDEO_STORAGE_KEY);
+    if (!saved || saved.includes('.jpg') || saved.includes('.png') || saved.includes('unsplash')) {
+      return DEFAULT_VIDEO_URL;
     }
-    return { url: saved, type };
+    return saved;
   } catch {
-    return { url: DEFAULT_MEDIA_URL, type: DEFAULT_MEDIA_TYPE };
+    return DEFAULT_VIDEO_URL;
   }
 }
 
-export function saveMedia(url: string, type: 'video' | 'image') {
+export function saveVideo(url: string) {
   try {
-    localStorage.setItem(MEDIA_STORAGE_KEY, url);
-    localStorage.setItem(MEDIA_TYPE_KEY, type);
+    localStorage.setItem(VIDEO_STORAGE_KEY, url);
   } catch (err) {
-    console.warn("Storage quota exceeded, media kept in memory:", err);
+    console.warn("Storage quota exceeded, video kept in memory:", err);
   }
+}
+
+// Compatibility helper
+export function getSavedMedia(): { url: string; type: 'video' | 'image' } {
+  return { url: getSavedVideo(), type: 'video' };
+}
+
+export function saveMedia(url: string, _type: 'video' | 'image') {
+  saveVideo(url);
 }
 
 export function getSavedConfig(): CelebrationConfig {
