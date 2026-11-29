@@ -42,6 +42,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onStart, title }) => {
           <p className="text-xs sm:text-sm text-slate-300">
             Real-time bass screen shaking, celebration music, and instant photo spotlight.
           </p>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold">
+            <Music className="w-3.5 h-3.5" />
+            <span>Default Music: MONTAGEM ALQUIMIA (SLOWED)</span>
+          </div>
         </div>
 
         {/* Big Start Button */}

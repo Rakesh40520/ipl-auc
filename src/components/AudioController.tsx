@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Play, Pause, Volume2, Upload, Music, Zap, Sliders, Sparkles, AlertCircle } from 'lucide-react';
+import { Play, Pause, Volume2, Upload, Music, Zap, Sliders, Sparkles, RefreshCw, Flame } from 'lucide-react';
 import { audioEngine } from '../utils/audioEngine';
 
 interface AudioControllerProps {
@@ -29,14 +29,16 @@ export const AudioController: React.FC<AudioControllerProps> = ({
 }) => {
   const [isPlaying, setIsPlaying] = useState(audioEngine.isPlaying);
   const [trackName, setTrackName] = useState(audioEngine.trackTitle);
+  const [currentMode, setCurrentMode] = useState(audioEngine.currentMode);
   const [showSettings, setShowSettings] = useState(false);
   const audioInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync play state
+  // Sync play state & track title
   useEffect(() => {
     const checkState = () => {
       setIsPlaying(audioEngine.isPlaying);
       setTrackName(audioEngine.trackTitle);
+      setCurrentMode(audioEngine.currentMode);
     };
     const interval = setInterval(checkState, 200);
     return () => clearInterval(interval);
@@ -50,8 +52,21 @@ export const AudioController: React.FC<AudioControllerProps> = ({
   const handleCustomAudio = async (file: File) => {
     const title = await audioEngine.loadUserAudioFile(file);
     setTrackName(title);
+    setCurrentMode(audioEngine.currentMode);
     audioEngine.play();
     setIsPlaying(true);
+  };
+
+  const handleSelectDefaultSong = () => {
+    const title = audioEngine.loadDefaultSong();
+    setTrackName(title);
+    setCurrentMode('default');
+  };
+
+  const handleSelectSynth = () => {
+    const title = audioEngine.useBuiltInAnthem();
+    setTrackName(title);
+    setCurrentMode('synth');
   };
 
   return (
@@ -62,8 +77,8 @@ export const AudioController: React.FC<AudioControllerProps> = ({
         <div className="mb-3 p-5 rounded-3xl party-glass border border-white/20 shadow-2xl backdrop-blur-2xl space-y-4 animate-fade-in text-xs">
           <div className="flex items-center justify-between pb-3 border-b border-white/10">
             <span className="font-extrabold text-sm text-white flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-indigo-400" />
-              Party & Screen Shake Controls
+              <Sliders className="w-4 h-4 text-amber-400" />
+              Party & Audio-Reactive Controls
             </span>
             <button
               onClick={() => setShowSettings(false)}
@@ -73,10 +88,63 @@ export const AudioController: React.FC<AudioControllerProps> = ({
             </button>
           </div>
 
+          {/* Sound / Music Track Picker */}
+          <div className="space-y-1.5">
+            <label className="font-bold text-slate-300 block uppercase tracking-wider text-[11px]">
+              Active Celebration Music:
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                onClick={handleSelectDefaultSong}
+                className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
+                  currentMode === 'default'
+                    ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-md font-black'
+                    : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:text-white'
+                }`}
+              >
+                <Flame className={`w-4 h-4 shrink-0 ${currentMode === 'default' ? 'text-slate-950' : 'text-amber-400'}`} />
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold truncate">Default Phonk</div>
+                  <div className="text-[9px] opacity-75 truncate">MONTAGEM ALQUIMIA</div>
+                </div>
+              </button>
+
+              <button
+                onClick={() => audioInputRef.current?.click()}
+                className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
+                  currentMode === 'custom'
+                    ? 'bg-indigo-600 text-white border-indigo-400 shadow-md font-bold'
+                    : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:text-white'
+                }`}
+              >
+                <Upload className="w-4 h-4 text-indigo-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold truncate">Custom Song</div>
+                  <div className="text-[9px] opacity-75 truncate">Upload MP3 / Audio</div>
+                </div>
+              </button>
+
+              <button
+                onClick={handleSelectSynth}
+                className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
+                  currentMode === 'synth'
+                    ? 'bg-emerald-600 text-white border-emerald-400 shadow-md font-bold'
+                    : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:text-white'
+                }`}
+              >
+                <Music className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold truncate">Synthesizer Drop</div>
+                  <div className="text-[9px] opacity-75 truncate">Live 808 EDM Beat</div>
+                </div>
+              </button>
+            </div>
+          </div>
+
           {/* Shake Intensity Selector */}
           <div className="space-y-1.5">
             <label className="font-bold text-slate-300 block uppercase tracking-wider text-[11px]">
-              Screen Shake Intensity (Driven by Song's Real Bass):
+              Screen Shake Intensity (Driven by Real Song Bass):
             </label>
             <div className="grid grid-cols-5 gap-1.5 font-bold">
               {[
@@ -128,7 +196,7 @@ export const AudioController: React.FC<AudioControllerProps> = ({
             </div>
           </div>
 
-          {/* Quick Toggles: Strobe & Confetti */}
+          {/* Volume Slider & Quick Toggles */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
             <div className="flex items-center gap-3">
               <button
@@ -156,23 +224,24 @@ export const AudioController: React.FC<AudioControllerProps> = ({
               </button>
             </div>
 
-            {/* Switch to built-in music */}
-            {audioEngine.hasCustomAudio && (
-              <button
-                onClick={() => {
-                  audioEngine.useBuiltInAnthem();
-                  setTrackName(audioEngine.trackTitle);
-                }}
-                className="text-[11px] text-indigo-400 hover:text-indigo-300 underline cursor-pointer"
-              >
-                Use Built-in Bass Anthem
-              </button>
-            )}
+            {/* Volume */}
+            <div className="flex items-center gap-2">
+              <Volume2 className="w-4 h-4 text-slate-400" />
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={volume}
+                onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
+                className="w-24 accent-amber-500 cursor-pointer"
+              />
+            </div>
           </div>
         </div>
       )}
 
-      {/* Main Bar */}
+      {/* Main Bottom Bar */}
       <div className="party-glass rounded-2xl p-3 sm:p-4 border border-white/20 shadow-2xl flex items-center justify-between gap-3 sm:gap-4">
         
         {/* Play/Pause Button */}
@@ -193,7 +262,11 @@ export const AudioController: React.FC<AudioControllerProps> = ({
           <div className="flex items-center gap-2">
             <span className="text-[10px] uppercase font-bold tracking-wider text-amber-400 flex items-center gap-1">
               <Music className="w-3 h-3" />
-              {audioEngine.hasCustomAudio ? 'Custom Track' : 'Live Synthesizer Beat'}
+              {currentMode === 'default'
+                ? 'Default Phonk Song'
+                : currentMode === 'custom'
+                ? 'Custom Uploaded Song'
+                : 'Synthesizer Beat'}
             </span>
             <span className={`w-2 h-2 rounded-full ${isPlaying ? 'bg-emerald-400 animate-ping' : 'bg-slate-600'}`} />
           </div>
@@ -223,7 +296,7 @@ export const AudioController: React.FC<AudioControllerProps> = ({
                 ? 'bg-amber-500 text-slate-950 border-amber-400'
                 : 'bg-slate-900/90 hover:bg-slate-800 text-slate-300 border-slate-700/80'
             }`}
-            title="Party Settings & Shake Intensity"
+            title="Party Settings, Track Choice & Shake Intensity"
           >
             <Sliders className="w-4 h-4" />
           </button>
@@ -232,7 +305,7 @@ export const AudioController: React.FC<AudioControllerProps> = ({
 
       </div>
 
-      {/* Hidden file input for audio */}
+      {/* Hidden file input for custom audio */}
       <input
         ref={audioInputRef}
         type="file"

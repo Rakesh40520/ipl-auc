@@ -1,4 +1,4 @@
-// Advanced Real-Time Audio Analyser Engine with Built-in EDM/Bass Synthesizer & Custom Audio Support
+// Advanced Real-Time Audio Analyser Engine with Default Phonk Anthem, Built-in Synthesizer & Custom Audio Support
 
 export interface AudioMetrics {
   bassEnergy: number;      // 0.0 to 1.0 (sub-bass / kick drums 20Hz - 120Hz)
@@ -14,8 +14,9 @@ class AudioEngine {
   private dataArray: Uint8Array | null = null;
   private sourceNode: MediaElementAudioSourceNode | null = null;
   private audioElement: HTMLAudioElement | null = null;
+  private defaultSongUrl = '/song.mp3';
 
-  // Synthesizer loop fallback (when no custom audio file is uploaded)
+  // Synthesizer loop fallback (when requested or on error)
   private synthInterval: NodeJS.Timeout | null = null;
   private synthGain: GainNode | null = null;
   private isSynthPlaying = false;
@@ -27,10 +28,10 @@ class AudioEngine {
   private beatCooldown = 0;
 
   public isPlaying = false;
-  public hasCustomAudio = false;
-  public trackTitle = "Club Bass Drop Anthem (Built-in)";
+  public trackTitle = "MONTAGEM ALQUIMIA (SLOWED)";
+  public currentMode: 'default' | 'custom' | 'synth' = 'default';
 
-  private initContext() {
+  public initContext() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx();
@@ -39,14 +40,53 @@ class AudioEngine {
       this.analyser.smoothingTimeConstant = 0.75;
       this.dataArray = new Uint8Array(this.analyser.frequencyBinCount);
 
+      // Synthesizer master gain node
       this.synthGain = this.ctx.createGain();
       this.synthGain.gain.value = 0.85;
       this.synthGain.connect(this.analyser);
+
+      // Master output to speakers
       this.analyser.connect(this.ctx.destination);
     }
+
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+
+    // Initialize default audio element and connect to Web Audio analyser
+    if (!this.audioElement) {
+      this.audioElement = new Audio(this.defaultSongUrl);
+      this.audioElement.loop = true;
+      this.audioElement.crossOrigin = 'anonymous';
+      this.audioElement.preload = 'auto';
+
+      if (this.ctx && this.analyser && !this.sourceNode) {
+        try {
+          this.sourceNode = this.ctx.createMediaElementSource(this.audioElement);
+          this.sourceNode.connect(this.analyser);
+        } catch (e) {
+          console.warn("Could not create MediaElementSource:", e);
+        }
+      }
+    }
+  }
+
+  // Switch back to Default Phonk Track
+  public loadDefaultSong(): string {
+    this.initContext();
+    this.stopSynth();
+
+    if (this.audioElement) {
+      this.audioElement.src = this.defaultSongUrl;
+      this.audioElement.currentTime = 0;
+    }
+    this.currentMode = 'default';
+    this.trackTitle = "MONTAGEM ALQUIMIA (SLOWED)";
+
+    if (this.isPlaying && this.audioElement) {
+      this.audioElement.play().catch(console.warn);
+    }
+    return this.trackTitle;
   }
 
   // Load custom user audio file (e.g. user drops their song)
@@ -54,29 +94,37 @@ class AudioEngine {
     this.initContext();
     this.stopSynth();
 
-    if (this.audioElement) {
-      this.audioElement.pause();
-      this.audioElement.src = '';
-    }
-
     return new Promise((resolve) => {
       const url = URL.createObjectURL(file);
-      this.audioElement = new Audio(url);
-      this.audioElement.loop = true;
-      this.audioElement.crossOrigin = 'anonymous';
 
-      // Connect HTML audio to Web Audio analyser
-      if (this.ctx && this.analyser) {
-        if (!this.sourceNode) {
-          this.sourceNode = this.ctx.createMediaElementSource(this.audioElement);
-          this.sourceNode.connect(this.analyser);
-        }
+      if (this.audioElement) {
+        this.audioElement.src = url;
+        this.audioElement.currentTime = 0;
       }
 
-      this.hasCustomAudio = true;
+      this.currentMode = 'custom';
       this.trackTitle = file.name.replace(/\.[^/.]+$/, "");
+
+      if (this.isPlaying && this.audioElement) {
+        this.audioElement.play().catch(console.warn);
+      }
+
       resolve(this.trackTitle);
     });
+  }
+
+  // Switch to built-in synthesizer
+  public useBuiltInAnthem(): string {
+    this.initContext();
+    if (this.audioElement) {
+      this.audioElement.pause();
+    }
+    this.currentMode = 'synth';
+    this.trackTitle = "Club Bass Drop Anthem (Synthesizer)";
+    if (this.isPlaying) {
+      this.startSynth();
+    }
+    return this.trackTitle;
   }
 
   // Built-in Synthesizer Beat: Punchy 4-on-the-floor kick, 808 sub bass, snappy claps & synth stabs!
@@ -201,11 +249,14 @@ class AudioEngine {
     this.initContext();
     this.isPlaying = true;
 
-    if (this.hasCustomAudio && this.audioElement) {
+    if (this.currentMode === 'synth') {
+      this.startSynth();
+    } else if (this.audioElement) {
       try {
         await this.audioElement.play();
       } catch (err) {
-        console.warn("Audio play prevented:", err);
+        console.warn("Audio element play prevented, falling back to synth:", err);
+        this.startSynth();
       }
     } else {
       this.startSynth();
@@ -215,11 +266,10 @@ class AudioEngine {
   // Pause audio
   public pause() {
     this.isPlaying = false;
-    if (this.hasCustomAudio && this.audioElement) {
+    if (this.audioElement) {
       this.audioElement.pause();
-    } else {
-      this.stopSynth();
     }
+    this.stopSynth();
   }
 
   // Toggle Play / Pause
@@ -233,24 +283,12 @@ class AudioEngine {
 
   // Set Volume
   public setVolume(vol: number) {
+    const clamped = Math.max(0, Math.min(1, vol));
     if (this.audioElement) {
-      this.audioElement.volume = Math.max(0, Math.min(1, vol));
+      this.audioElement.volume = clamped;
     }
     if (this.synthGain && this.ctx) {
-      this.synthGain.gain.setValueAtTime(Math.max(0, Math.min(1, vol)), this.ctx.currentTime);
-    }
-  }
-
-  // Switch to built-in synthesizer
-  public useBuiltInAnthem() {
-    if (this.audioElement) {
-      this.audioElement.pause();
-      this.audioElement = null;
-    }
-    this.hasCustomAudio = false;
-    this.trackTitle = "Club Bass Drop Anthem (Built-in)";
-    if (this.isPlaying) {
-      this.startSynth();
+      this.synthGain.gain.setValueAtTime(clamped, this.ctx.currentTime);
     }
   }
 
@@ -294,7 +332,7 @@ class AudioEngine {
     let isBeatHit = false;
     if (this.beatCooldown > 0) {
       this.beatCooldown--;
-    } else if (bassEnergy > 0.45 && bassEnergy - this.prevBass > 0.18) {
+    } else if (bassEnergy > 0.42 && bassEnergy - this.prevBass > 0.16) {
       isBeatHit = true;
       this.beatCooldown = 8; // Prevent false double triggers within 8 frames
     }
