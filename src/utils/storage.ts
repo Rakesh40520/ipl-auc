@@ -1,7 +1,8 @@
-// LocalStorage persistence for Celebration photo, custom text, and preferences
+// LocalStorage persistence for Celebration media (video/photo), custom text, and preferences
 
-const PHOTO_STORAGE_KEY = 'celebration_photo_url_v3';
-const CONFIG_STORAGE_KEY = 'celebration_config_v2';
+const MEDIA_STORAGE_KEY = 'celebration_media_url_v5';
+const MEDIA_TYPE_KEY = 'celebration_media_type_v5';
+const CONFIG_STORAGE_KEY = 'celebration_config_v3';
 
 export interface CelebrationConfig {
   title: string;
@@ -13,7 +14,9 @@ export interface CelebrationConfig {
   volume: number;
 }
 
-// Permanent default celebration photo
+// Permanent default celebration media
+export const DEFAULT_MEDIA_URL = '/video.mp4';
+export const DEFAULT_MEDIA_TYPE: 'video' | 'image' = 'video';
 export const DEFAULT_PHOTO = '/photo.jpg';
 
 export const DEFAULT_CONFIG: CelebrationConfig = {
@@ -26,24 +29,26 @@ export const DEFAULT_CONFIG: CelebrationConfig = {
   volume: 0.85
 };
 
-export function getSavedPhoto(): string {
-  if (typeof window === 'undefined') return DEFAULT_PHOTO;
+export function getSavedMedia(): { url: string; type: 'video' | 'image' } {
+  if (typeof window === 'undefined') return { url: DEFAULT_MEDIA_URL, type: DEFAULT_MEDIA_TYPE };
   try {
-    const saved = localStorage.getItem(PHOTO_STORAGE_KEY);
+    const saved = localStorage.getItem(MEDIA_STORAGE_KEY);
+    const type = (localStorage.getItem(MEDIA_TYPE_KEY) as 'video' | 'image') || DEFAULT_MEDIA_TYPE;
     if (!saved || saved.includes('unsplash.com')) {
-      return DEFAULT_PHOTO;
+      return { url: DEFAULT_MEDIA_URL, type: DEFAULT_MEDIA_TYPE };
     }
-    return saved;
+    return { url: saved, type };
   } catch {
-    return DEFAULT_PHOTO;
+    return { url: DEFAULT_MEDIA_URL, type: DEFAULT_MEDIA_TYPE };
   }
 }
 
-export function savePhoto(photoUrl: string) {
+export function saveMedia(url: string, type: 'video' | 'image') {
   try {
-    localStorage.setItem(PHOTO_STORAGE_KEY, photoUrl);
+    localStorage.setItem(MEDIA_STORAGE_KEY, url);
+    localStorage.setItem(MEDIA_TYPE_KEY, type);
   } catch (err) {
-    console.warn("Storage quota exceeded, photo kept in memory:", err);
+    console.warn("Storage quota exceeded, media kept in memory:", err);
   }
 }
 

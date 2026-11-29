@@ -4,13 +4,15 @@ import { AudioController } from './components/AudioController';
 import { VisualEffects } from './components/VisualEffects';
 import { StartScreen } from './components/StartScreen';
 import { audioEngine, AudioMetrics } from './utils/audioEngine';
-import { getSavedPhoto, savePhoto, getSavedConfig, saveConfig, CelebrationConfig } from './utils/storage';
+import { getSavedMedia, saveMedia, getSavedConfig, saveConfig, CelebrationConfig } from './utils/storage';
 import { Maximize2, Minimize2, Sparkles, Volume2, Shield } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 export function App() {
   const [hasStarted, setHasStarted] = useState(false);
-  const [photoUrl, setPhotoUrl] = useState<string>(getSavedPhoto());
+  const initialMedia = getSavedMedia();
+  const [mediaUrl, setMediaUrl] = useState<string>(initialMedia.url);
+  const [mediaType, setMediaType] = useState<'video' | 'image'>(initialMedia.type);
   const [config, setConfig] = useState<CelebrationConfig>(getSavedConfig());
   const [metrics, setMetrics] = useState<AudioMetrics>({
     bassEnergy: 0,
@@ -34,12 +36,13 @@ export function App() {
     });
   };
 
-  const handlePhotoChange = (newUrl: string) => {
-    setPhotoUrl(newUrl);
-    savePhoto(newUrl);
+  const handleMediaChange = (newUrl: string, newType: 'video' | 'image') => {
+    setMediaUrl(newUrl);
+    setMediaType(newType);
+    saveMedia(newUrl, newType);
   };
 
-  // 1. GLOBAL CLIPBOARD PASTE (Ctrl+V anywhere to paste photo!)
+  // 1. GLOBAL CLIPBOARD PASTE (Ctrl+V anywhere to paste photo or video!)
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
       if (!e.clipboardData) return;
@@ -53,7 +56,7 @@ export function App() {
             reader.onload = (event) => {
               const result = event.target?.result as string;
               if (result) {
-                handlePhotoChange(result);
+                handleMediaChange(result, 'image');
                 // Celebration confetti on paste
                 confetti({
                   particleCount: 50,
@@ -63,6 +66,18 @@ export function App() {
               }
             };
             reader.readAsDataURL(file);
+          }
+          break;
+        } else if (items[i].type.startsWith('video/')) {
+          const file = items[i].getAsFile();
+          if (file) {
+            const url = URL.createObjectURL(file);
+            handleMediaChange(url, 'video');
+            confetti({
+              particleCount: 50,
+              spread: 80,
+              origin: { y: 0.6 }
+            });
           }
           break;
         }
@@ -177,11 +192,12 @@ export function App() {
           </div>
         </header>
 
-        {/* Central Featured Photo Spotlight */}
+        {/* Central Featured Spotlight (Video or Photo) */}
         <main className="flex-1 flex items-center justify-center py-4 z-20">
           <PhotoSpotlight
-            photoUrl={photoUrl}
-            onPhotoChange={handlePhotoChange}
+            mediaUrl={mediaUrl}
+            mediaType={mediaType}
+            onMediaChange={handleMediaChange}
             bassEnergy={metrics.bassEnergy}
             isBeatHit={metrics.isBeatHit}
             theme={config.theme}
