@@ -1,6 +1,6 @@
 // LocalStorage persistence for Celebration photo, custom text, and preferences
 
-const PHOTO_STORAGE_KEY = 'celebration_photo_url_v2';
+const PHOTO_STORAGE_KEY = 'celebration_photo_url_v3';
 const CONFIG_STORAGE_KEY = 'celebration_config_v2';
 
 export interface CelebrationConfig {
@@ -14,7 +14,7 @@ export interface CelebrationConfig {
 }
 
 // Permanent default celebration photo
-export const DEFAULT_PHOTO = '/photo.png';
+export const DEFAULT_PHOTO = '/photo.jpg';
 
 export const DEFAULT_CONFIG: CelebrationConfig = {
   title: 'CONGRATULATIONS!',
