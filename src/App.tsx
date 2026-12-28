@@ -1,131 +1,81 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { PhotoSpotlight } from './components/PhotoSpotlight';
-import { AudioController } from './components/AudioController';
-import { VisualEffects } from './components/VisualEffects';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { SREEKER_EXHIBITS, GalleryArtwork, ArtworkKind } from './data/galleryItems';
 import { StartScreen } from './components/StartScreen';
+import { AudioController } from './components/AudioController';
+import { ArtworkLightbox } from './components/ArtworkLightbox';
+import { AuthModal } from './components/AuthModal';
 import { audioEngine, AudioMetrics } from './utils/audioEngine';
-import { getSavedVideo, saveVideo, getSavedConfig, saveConfig, CelebrationConfig } from './utils/storage';
-import { Maximize2, Minimize2, Sparkles, Volume2, Shield } from 'lucide-react';
-import confetti from 'canvas-confetti';
+import {
+  Maximize2,
+  Minimize2,
+  Film,
+  Image as ImageIcon,
+  Sparkles,
+  Plus,
+  Lock,
+  ShieldCheck,
+  Expand,
+  Frame,
+} from 'lucide-react';
+
+type FilterTab = 'all' | 'video' | 'image';
 
 export function App() {
   const [hasStarted, setHasStarted] = useState(false);
-  const [mediaUrl, setMediaUrl] = useState<string>(getSavedVideo());
-  const [config, setConfig] = useState<CelebrationConfig>(getSavedConfig());
+  const [exhibits, setExhibits] = useState<GalleryArtwork[]>(SREEKER_EXHIBITS);
+  const [filter, setFilter] = useState<FilterTab>('all');
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [reactiveGlow, setReactiveGlow] = useState(true);
+  const [volume, setVolume] = useState(0.85);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Admin auth for adding new exhibits
+  const [isAdminAuthorized, setIsAdminAuthorized] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const exhibitInputRef = useRef<HTMLInputElement>(null);
+
   const [metrics, setMetrics] = useState<AudioMetrics>({
     bassEnergy: 0,
     midEnergy: 0,
     trebleEnergy: 0,
     overallVolume: 0,
-    isBeatHit: false
+    isBeatHit: false,
   });
-  const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // References for physics-based smooth screen groove
-  const shakeContainerRef = useRef<HTMLDivElement>(null);
-  const shakeVelocityRef = useRef({ x: 0, y: 0, rot: 0, scale: 1 });
-
-  // Save config changes to localStorage
-  const updateConfig = (newPartial: Partial<CelebrationConfig>) => {
-    setConfig((prev) => {
-      const updated = { ...prev, ...newPartial };
-      saveConfig(updated);
-      return updated;
-    });
-  };
-
-  const handleMediaChange = (newUrl: string) => {
-    setMediaUrl(newUrl);
-    saveVideo(newUrl);
-  };
-
-  // 1. GLOBAL CLIPBOARD PASTE (Strictly video only)
-  useEffect(() => {
-    const handlePaste = (e: ClipboardEvent) => {
-      if (!e.clipboardData) return;
-      const items = e.clipboardData.items;
-
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type.startsWith('video/')) {
-          const file = items[i].getAsFile();
-          if (file) {
-            const url = URL.createObjectURL(file);
-            handleMediaChange(url);
-            confetti({
-              particleCount: 40,
-              spread: 70,
-              origin: { y: 0.6 }
-            });
-          }
-          break;
-        }
-      }
-    };
-
-    window.addEventListener('paste', handlePaste);
-    return () => window.removeEventListener('paste', handlePaste);
-  }, []);
-
-  // 2. REAL-TIME GENTLE AUDIO-REACTIVE SCREEN GROOVE ENGINE (Optimized for max video frame rate)
+  // Real-time audio metrics loop (throttled for smooth 60fps video decoding)
   useEffect(() => {
     let animId: number;
-    let lastStateUpdate = 0;
+    let lastUpdate = 0;
 
-    const updatePhysicsShake = () => {
-      animId = requestAnimationFrame(updatePhysicsShake);
-
-      const m = audioEngine.getMetrics();
+    const loop = () => {
+      animId = requestAnimationFrame(loop);
       const now = performance.now();
-
-      // Throttle React state re-renders to 30fps or on beat drops to preserve max video decoding FPS
-      if (now - lastStateUpdate > 33 || m.isBeatHit) {
-        lastStateUpdate = now;
-        setMetrics(m);
+      if (now - lastUpdate > 33) {
+        lastUpdate = now;
+        setMetrics(audioEngine.getMetrics());
       }
-
-      if (!shakeContainerRef.current) return;
-
-      if (config.shakeIntensity === 'off' || !audioEngine.isPlaying) {
-        shakeVelocityRef.current.x += (0 - shakeVelocityRef.current.x) * 0.2;
-        shakeVelocityRef.current.y += (0 - shakeVelocityRef.current.y) * 0.2;
-        shakeVelocityRef.current.rot += (0 - shakeVelocityRef.current.rot) * 0.2;
-        shakeVelocityRef.current.scale += (1 - shakeVelocityRef.current.scale) * 0.2;
-        shakeContainerRef.current.style.transform = `translate3d(${shakeVelocityRef.current.x.toFixed(2)}px, ${shakeVelocityRef.current.y.toFixed(2)}px, 0) scale(${shakeVelocityRef.current.scale.toFixed(3)}) rotate(${shakeVelocityRef.current.rot.toFixed(2)}deg)`;
-        return;
-      }
-
-      // Reduced, smooth intensity multipliers
-      const mult = 
-        config.shakeIntensity === 'low' ? 1.8 :
-        config.shakeIntensity === 'medium' ? 3.5 :
-        config.shakeIntensity === 'high' ? 6.0 :
-        9.0; // 'insane'
-
-      const bass = m.bassEnergy;
-      const isBeat = m.isBeatHit;
-
-      // Gentle groove proportional to bass energy
-      const intensity = bass * mult * (isBeat ? 1.3 : 1.0);
-      const angle = (Math.random() - 0.5) * Math.PI * 2;
-      const targetDx = Math.cos(angle) * intensity;
-      const targetDy = Math.sin(angle) * intensity;
-      const targetRot = (Math.random() - 0.5) * (intensity * 0.04);
-      const targetScale = 1 + (bass * 0.015);
-
-      // Smooth damping interpolation (prevents violent teleporting jitter)
-      shakeVelocityRef.current.x += (targetDx - shakeVelocityRef.current.x) * 0.25;
-      shakeVelocityRef.current.y += (targetDy - shakeVelocityRef.current.y) * 0.25;
-      shakeVelocityRef.current.rot += (targetRot - shakeVelocityRef.current.rot) * 0.25;
-      shakeVelocityRef.current.scale += (targetScale - shakeVelocityRef.current.scale) * 0.25;
-
-      shakeContainerRef.current.style.transform = `translate3d(${shakeVelocityRef.current.x.toFixed(2)}px, ${shakeVelocityRef.current.y.toFixed(2)}px, 0) scale(${shakeVelocityRef.current.scale.toFixed(3)}) rotate(${shakeVelocityRef.current.rot.toFixed(2)}deg)`;
     };
 
-    animId = requestAnimationFrame(updatePhysicsShake);
+    animId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(animId);
-  }, [config.shakeIntensity]);
+  }, []);
 
-  // Fullscreen toggle
+  const filteredExhibits = useMemo(() => {
+    if (filter === 'all') return exhibits;
+    return exhibits.filter((item) => item.kind === filter);
+  }, [exhibits, filter]);
+
+  const activeArtwork =
+    selectedIndex !== null && filteredExhibits[selectedIndex]
+      ? filteredExhibits[selectedIndex]
+      : null;
+
+  const handleStart = async () => {
+    setHasStarted(true);
+    audioEngine.setVolume(volume);
+    await audioEngine.play();
+  };
+
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
@@ -136,98 +86,294 @@ export function App() {
     }
   };
 
-  const handleStart = async () => {
-    setHasStarted(true);
-    await audioEngine.play();
+  const handleAddExhibitClick = () => {
+    if (isAdminAuthorized) {
+      exhibitInputRef.current?.click();
+    } else {
+      setIsAuthModalOpen(true);
+    }
   };
 
+  const handleAddExhibitFile = (file: File) => {
+    const kind: ArtworkKind = file.type.startsWith('video/') ? 'video' : 'image';
+    const src = URL.createObjectURL(file);
+    const nextNum = String(exhibits.length + 1).padStart(2, '0');
+    const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
+
+    const newItem: GalleryArtwork = {
+      id: `custom-${Date.now()}`,
+      catalogNo: `EX-${nextNum}`,
+      title: cleanName || `Sreeker Archive ${nextNum}`,
+      subtitle: kind === 'video' ? 'Curated Motion Addition' : 'Curated Portrait Addition',
+      kind,
+      src,
+      aspect: 'portrait',
+      year: '2026',
+      medium: kind === 'video' ? 'Motion Film' : 'Archival Still',
+      curatorNote: 'Added directly to the permanent Art Gallery of Sreeker collection.',
+    };
+
+    setExhibits((prev) => [newItem, ...prev]);
+  };
+
+  const bassGlow = reactiveGlow && audioEngine.isPlaying ? metrics.bassEnergy : 0;
+
   return (
-    <div className="min-h-screen bg-[#030305] text-white overflow-hidden relative select-none">
-      
-      {/* Visual Effects & Confetti Layer */}
-      <VisualEffects
-        isBeatHit={metrics.isBeatHit}
-        bassEnergy={metrics.bassEnergy}
-        confettiEnabled={config.confettiEnabled}
-        strobeEnabled={config.strobeEnabled}
-        theme={config.theme}
+    <div className="min-h-screen bg-[#070709] text-stone-100 relative selection:bg-amber-400 selection:text-black">
+      {/* Subtle Ambient Museum Lighting */}
+      <div
+        className="fixed inset-0 pointer-events-none transition-opacity duration-150"
+        style={{
+          background: `radial-gradient(circle at 50% 18%, rgba(212, 175, 55, ${0.07 + bassGlow * 0.14}) 0%, transparent 60%)`,
+        }}
       />
 
-      {/* Main Audio-Reactive Screen Shake Wrapper */}
-      <div 
-        ref={shakeContainerRef}
-        className="min-h-screen flex flex-col justify-between py-4 pb-28 transition-transform ease-out will-change-transform"
-      >
-        
-        {/* Top Celebration Bar */}
-        <header className="max-w-6xl mx-auto w-full px-4 flex items-center justify-between z-30">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-black shadow-lg shadow-amber-500/30">
-              <Sparkles className="w-5 h-5 fill-slate-950" />
+      {/* Sticky Museum Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#070709]/80 backdrop-blur-xl">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-300 via-amber-500 to-amber-700 text-stone-950 flex items-center justify-center shrink-0 shadow-md shadow-amber-500/20">
+              <Frame className="w-5 h-5" />
             </div>
-            <div>
-              <span className="font-extrabold text-sm sm:text-base text-white tracking-tight flex items-center gap-1.5">
-                LIVE CELEBRATION
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
-              </span>
-              <p className="text-[10px] text-slate-400 font-medium">Screen grooves smoothly to the bass</p>
+            <div className="min-w-0">
+              <h1 className="font-serif-gallery text-lg sm:text-xl font-semibold tracking-tight text-stone-50 truncate">
+                Art Gallery of <span className="italic text-amber-300">Sreeker</span>
+              </h1>
+              <p className="font-mono-catalog text-[10px] text-stone-400 uppercase tracking-widest truncate">
+                Curated Exhibition • {exhibits.length} Works
+              </p>
             </div>
           </div>
 
-          {/* Top Controls: Fullscreen & Theme */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={handleAddExhibitClick}
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                isAdminAuthorized
+                  ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'bg-stone-900/90 border-stone-700/80 text-stone-200 hover:border-amber-400/40'
+              }`}
+              title="Add new video or image exhibit (Admin passcode required)"
+            >
+              {isAdminAuthorized ? (
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Lock className="w-3.5 h-3.5 text-amber-400" />
+              )}
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Add Exhibit</span>
+            </button>
+
             <button
               onClick={toggleFullscreen}
-              className="p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-white/10 transition-colors cursor-pointer"
-              title="Toggle Fullscreen Celebration"
+              aria-label="Toggle fullscreen"
+              className="p-2 rounded-xl bg-stone-900/90 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-white cursor-pointer transition-colors"
             >
               {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
           </div>
-        </header>
+        </div>
+      </header>
 
-        {/* Central Featured Live Video Spotlight */}
-        <main className="flex-1 flex items-center justify-center py-4 z-20">
-          <PhotoSpotlight
-            mediaUrl={mediaUrl}
-            onMediaChange={(url) => handleMediaChange(url)}
-            bassEnergy={metrics.bassEnergy}
-            isBeatHit={metrics.isBeatHit}
-            theme={config.theme}
-            title={config.title}
-            subtitle={config.subtitle}
-            onTitleChange={(title) => updateConfig({ title })}
-            onSubtitleChange={(subtitle) => updateConfig({ subtitle })}
-          />
-        </main>
+      {/* Main Exhibition Space */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-32 relative z-10">
+        {/* Editorial Hero Header */}
+        <section className="text-center max-w-3xl mx-auto space-y-4 mb-10 sm:mb-12">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/10 border border-amber-400/25 text-amber-300 font-mono-catalog text-[11px] uppercase tracking-[0.2em]">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Permanent Collection • 2026</span>
+          </div>
 
-      </div>
+          <h2 className="font-serif-gallery text-4xl sm:text-6xl font-semibold tracking-tight text-stone-50 leading-[1.05]">
+            Art Gallery of <span className="italic text-amber-300">Sreeker</span>
+          </h2>
 
-      {/* Floating Audio & Shake Controller at the bottom */}
-      <AudioController
-        shakeIntensity={config.shakeIntensity}
-        onShakeIntensityChange={(shakeIntensity) => updateConfig({ shakeIntensity })}
-        strobeEnabled={config.strobeEnabled}
-        onStrobeToggle={() => updateConfig({ strobeEnabled: !config.strobeEnabled })}
-        confettiEnabled={config.confettiEnabled}
-        onConfettiToggle={() => updateConfig({ confettiEnabled: !config.confettiEnabled })}
-        theme={config.theme}
-        onThemeChange={(theme) => updateConfig({ theme })}
-        volume={config.volume}
-        onVolumeChange={(volume) => {
-          updateConfig({ volume });
-          audioEngine.setVolume(volume);
+          <p className="text-xs sm:text-sm text-stone-400 max-w-xl mx-auto leading-relaxed">
+            Step inside a curated gallery of 60 FPS motion installations and candid portraits — illuminated by the main highlight drop of <span className="text-stone-200 font-medium">All Hail The Tiger</span>.
+          </p>
+
+          {/* Filter Tabs */}
+          <div className="pt-3 flex flex-wrap items-center justify-center gap-2">
+            {[
+              { id: 'all', label: `All Works (${exhibits.length})` },
+              { id: 'video', label: `Motion Films (${exhibits.filter((e) => e.kind === 'video').length})` },
+              { id: 'image', label: `Portraits & Stills (${exhibits.filter((e) => e.kind === 'image').length})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  setFilter(tab.id as FilterTab);
+                  setSelectedIndex(null);
+                }}
+                className={`px-4 py-2 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                  filter === tab.id
+                    ? 'bg-amber-400 text-stone-950 border-amber-300 shadow-md shadow-amber-500/20'
+                    : 'bg-stone-900/70 text-stone-300 border-white/10 hover:border-amber-400/30 hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Museum Gallery Grid */}
+        <section
+          aria-label="Gallery Exhibits"
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 sm:gap-8 items-start"
+        >
+          {filteredExhibits.map((item, idx) => (
+            <article
+              key={item.id}
+              onClick={() => setSelectedIndex(idx)}
+              className={`group relative rounded-3xl museum-frame border transition-all duration-300 cursor-pointer overflow-hidden ${
+                item.featured && filter === 'all' && idx === 0 ? 'md:col-span-2 lg:col-span-2' : ''
+              } ${
+                reactiveGlow && metrics.isBeatHit
+                  ? 'border-amber-400/55 shadow-[0_0_40px_rgba(212,175,55,0.18)]'
+                  : 'border-white/10 hover:border-amber-400/45'
+              }`}
+            >
+              {/* Overhead Spotlight Cone */}
+              <div className="spotlight-beam absolute inset-x-0 top-0 h-28 pointer-events-none z-10" />
+
+              {/* Framed Artwork Canvas */}
+              <div className="p-3 sm:p-4 pb-0">
+                <div
+                  className={`relative rounded-2xl overflow-hidden bg-black border border-white/10 ${
+                    item.featured && filter === 'all' && idx === 0
+                      ? 'aspect-[16/9]'
+                      : item.aspect === 'landscape'
+                      ? 'aspect-[16/10]'
+                      : 'aspect-[4/5]'
+                  }`}
+                >
+                  {item.kind === 'video' ? (
+                    <video
+                      src={item.src}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      preload="auto"
+                      disablePictureInPicture
+                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03] will-change-transform"
+                      style={{ transform: 'translateZ(0)' }}
+                    />
+                  ) : (
+                    <img
+                      src={item.src}
+                      alt={item.title}
+                      loading="lazy"
+                      className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                    />
+                  )}
+
+                  {/* Top Badges */}
+                  <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5">
+                    <span className="font-mono-catalog text-[10px] font-semibold px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md text-amber-300 border border-amber-400/30">
+                      {item.catalogNo}
+                    </span>
+                    <span className="font-mono-catalog text-[10px] px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md text-stone-200 border border-white/15 flex items-center gap-1">
+                      {item.kind === 'video' ? (
+                        <>
+                          <Film className="w-3 h-3 text-amber-400" />
+                          <span>60 FPS FILM</span>
+                        </>
+                      ) : (
+                        <>
+                          <ImageIcon className="w-3 h-3 text-amber-400" />
+                          <span>PORTRAIT</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+
+                  {/* Expand Icon on Hover */}
+                  <div className="absolute bottom-3 right-3 z-20 p-2 rounded-full bg-black/75 backdrop-blur-md text-stone-200 border border-white/15 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Expand className="w-4 h-4 text-amber-300" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Brass Museum Plaque */}
+              <div className="p-4 sm:p-5 space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="font-serif-gallery text-xl sm:text-2xl font-semibold text-stone-50 group-hover:text-amber-200 transition-colors leading-snug">
+                    {item.title}
+                  </h3>
+                  <span className="font-mono-catalog text-[10px] text-stone-500 shrink-0">
+                    {item.year}
+                  </span>
+                </div>
+                <p className="text-[11px] font-medium text-amber-300/80">
+                  {item.subtitle}
+                </p>
+                <p className="text-xs text-stone-400 line-clamp-2 pt-1 leading-relaxed">
+                  {item.curatorNote}
+                </p>
+              </div>
+            </article>
+          ))}
+        </section>
+      </main>
+
+      {/* Native <dialog> Lightbox */}
+      <ArtworkLightbox
+        artwork={activeArtwork}
+        onClose={() => setSelectedIndex(null)}
+        onPrev={() =>
+          setSelectedIndex((prev) =>
+            prev === null ? null : (prev - 1 + filteredExhibits.length) % filteredExhibits.length
+          )
+        }
+        onNext={() =>
+          setSelectedIndex((prev) =>
+            prev === null ? null : (prev + 1) % filteredExhibits.length
+          )
+        }
+        bassEnergy={bassGlow}
+      />
+
+      {/* Admin Auth Modal for Adding Exhibits */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        onSuccess={() => {
+          setIsAdminAuthorized(true);
+          setIsAuthModalOpen(false);
+          setTimeout(() => exhibitInputRef.current?.click(), 150);
         }}
       />
 
-      {/* Start Overlay Screen on Initial Open (satisfies user interaction audio autoplay requirements) */}
-      {!hasStarted && (
-        <StartScreen
-          onStart={handleStart}
-          title={config.title}
-        />
-      )}
+      {/* Hidden File Input for Admin Exhibit Upload */}
+      <input
+        ref={exhibitInputRef}
+        type="file"
+        accept="video/*,image/*"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files && e.target.files[0]) {
+            handleAddExhibitFile(e.target.files[0]);
+            e.target.value = '';
+          }
+        }}
+      />
 
+      {/* Floating Highlight Score Dock */}
+      <AudioController
+        reactiveGlow={reactiveGlow}
+        onToggleReactiveGlow={() => setReactiveGlow((v) => !v)}
+        volume={volume}
+        onVolumeChange={(v) => {
+          setVolume(v);
+          audioEngine.setVolume(v);
+        }}
+        bassEnergy={bassGlow}
+      />
+
+      {/* Museum Entrance Curtain */}
+      {!hasStarted && <StartScreen onStart={handleStart} />}
     </div>
   );
 }

@@ -14,7 +14,7 @@ class AudioEngine {
   private dataArray: Uint8Array | null = null;
   private sourceNode: MediaElementAudioSourceNode | null = null;
   private audioElement: HTMLAudioElement | null = null;
-  private defaultSongUrl = '/song.mp3';
+  private defaultSongUrl = '/highlight-song.mp3';
 
   // Synthesizer loop fallback (when requested or on error)
   private synthInterval: NodeJS.Timeout | null = null;
@@ -28,7 +28,7 @@ class AudioEngine {
   private beatCooldown = 0;
 
   public isPlaying = false;
-  public trackTitle = "MONTAGEM ALQUIMIA (SLOWED)";
+  public trackTitle = "All Hail The Tiger (Main Highlight)";
   public currentMode: 'default' | 'custom' | 'synth' = 'default';
 
   public initContext() {
@@ -71,7 +71,7 @@ class AudioEngine {
     }
   }
 
-  // Switch back to Default Phonk Track
+  // Switch back to Default Highlight Track
   public loadDefaultSong(): string {
     this.initContext();
     this.stopSynth();
@@ -81,7 +81,7 @@ class AudioEngine {
       this.audioElement.currentTime = 0;
     }
     this.currentMode = 'default';
-    this.trackTitle = "MONTAGEM ALQUIMIA (SLOWED)";
+    this.trackTitle = "All Hail The Tiger (Main Highlight)";
 
     if (this.isPlaying && this.audioElement) {
       this.audioElement.play().catch(console.warn);

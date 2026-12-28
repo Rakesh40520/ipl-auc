@@ -29,7 +29,7 @@ export const DEFAULT_CONFIG: CelebrationConfig = {
 };
 
 // Hardcoded Passwords for Admin Upload Authentication
-export const ADMIN_PASSWORDS = ['rahul', 'admin', 'rahul123', '1234', 'topper'];
+export const ADMIN_PASSWORDS = ['sreeker', 'rahul', 'admin', 'rahul123', '1234', 'topper'];
 
 export function verifyAdminPassword(pwd: string): boolean {
   return ADMIN_PASSWORDS.includes(pwd.trim().toLowerCase());

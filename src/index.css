@@ -3,79 +3,77 @@
 @layer base {
   :root {
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-display: 'Bungee', cursive, system-ui;
+    --font-serif: 'Cormorant Garamond', Georgia, serif;
     --font-mono: 'JetBrains Mono', monospace;
   }
 
+  html,
   body {
-    background-color: #030305;
-    color: #ffffff;
+    background-color: #070709;
+    color: #f5f5f4;
     font-family: var(--font-sans);
     margin: 0;
     padding: 0;
-  }
-
-  /* Prevent scrollbars during screen shaking */
-  html, body {
     overflow-x: hidden;
   }
 }
 
-.font-display {
-  font-family: var(--font-display);
+.font-serif-gallery {
+  font-family: var(--font-serif);
 }
 
-/* RGB Animated Neon Glow */
-@keyframes rgb-shift {
-  0% { filter: hue-rotate(0deg); }
-  50% { filter: hue-rotate(180deg); }
-  100% { filter: hue-rotate(360deg); }
+.font-mono-catalog {
+  font-family: var(--font-mono);
 }
 
-.animate-rgb {
-  animation: rgb-shift 6s linear infinite;
+/* Museum Glass & Plaque Styling */
+.gallery-glass {
+  background: rgba(14, 14, 18, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(212, 175, 55, 0.18);
 }
 
-/* Celebration Strobe Flash */
-@keyframes strobe-flash {
-  0%, 100% { opacity: 0; }
-  50% { opacity: 0.25; }
+.museum-frame {
+  background: linear-gradient(145deg, #1a191e, #0d0d10);
+  box-shadow:
+    0 24px 50px -12px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-.strobe-overlay {
-  animation: strobe-flash 0.15s ease-in-out infinite;
+/* Overhead Museum Spotlight Beam */
+.spotlight-beam {
+  background: radial-gradient(
+    ellipse 65% 50% at 50% 0%,
+    rgba(245, 196, 81, 0.16) 0%,
+    rgba(245, 196, 81, 0.04) 45%,
+    transparent 80%
+  );
 }
 
-/* Floating party balloons */
-@keyframes float-balloon {
-  0% { transform: translateY(110vh) rotate(0deg); }
-  100% { transform: translateY(-30vh) rotate(20deg); }
+/* Native <dialog> Lightbox backdrop & smooth open animation */
+dialog.gallery-lightbox::backdrop {
+  background: rgba(4, 4, 6, 0.9);
+  backdrop-filter: blur(12px);
 }
 
-/* Glassmorphism party panels */
-.party-glass {
-  background: rgba(15, 15, 25, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+dialog.gallery-lightbox[open] {
+  animation: lightbox-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Glow texts */
-.glow-gold {
-  text-shadow: 0 0 20px rgba(245, 158, 11, 0.6), 0 0 40px rgba(245, 158, 11, 0.4);
+@keyframes lightbox-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
-.glow-neon {
-  text-shadow: 0 0 20px rgba(236, 72, 153, 0.6), 0 0 40px rgba(99, 102, 241, 0.5);
-}
-
-/* Pulsing bass ring */
-@keyframes pulse-ring {
-  0% { transform: scale(0.95); opacity: 0.8; }
-  50% { transform: scale(1.08); opacity: 1; }
-  100% { transform: scale(0.95); opacity: 0.8; }
-}
-
-.animate-pulse-ring {
-  animation: pulse-ring 0.6s ease-in-out infinite;
+@media (prefers-reduced-motion: reduce) {
+  dialog.gallery-lightbox[open] {
+    animation: none;
+  }
 }
