@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sparkles, Music, Volume2, Frame } from 'lucide-react';
+import { SREEKER_EXHIBITS } from '../data/galleryItems';
 
 interface StartScreenProps {
   onStart: () => void;
@@ -50,7 +51,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onStart }) => {
         </button>
 
         <p className="font-mono-catalog text-[10px] text-stone-500 uppercase tracking-widest">
-          5 Curated Works • Audio-Reactive Lighting
+          {SREEKER_EXHIBITS.length} Curated Works • Audio-Reactive Lighting
         </p>
       </div>
     </div>

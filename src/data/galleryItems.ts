@@ -77,4 +77,16 @@ export const SREEKER_EXHIBITS: GalleryArtwork[] = [
     medium: 'Archival Frame Capture',
     curatorNote: 'Eye contact mid-preparation — the unmistakable signature grin of Sreeker in his element.',
   },
+  {
+    id: 'starlight-and-shades',
+    catalogNo: 'EX-06',
+    title: 'Starlight & Shades',
+    subtitle: 'Portrait Study II • Night Gala',
+    kind: 'image',
+    src: '/gallery/sreeker-night-gala.jpg',
+    aspect: 'portrait',
+    year: '2026',
+    medium: 'Archival Night Portrait',
+    curatorNote: 'Framed beneath warm string lights and white blossoms — sharp monochrome styling with tinted frames.',
+  },
 ];
