@@ -265,7 +265,9 @@ export function App() {
                       src={item.src}
                       alt={item.title}
                       loading="lazy"
-                      className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                      className={`w-full h-full transition-transform duration-500 group-hover:scale-[1.03] ${
+                        item.fit === 'contain' ? 'object-contain bg-white' : 'object-cover object-top'
+                      }`}
                     />
                   )}
 

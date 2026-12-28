@@ -12,6 +12,7 @@ export interface GalleryArtwork {
   medium: string;
   curatorNote: string;
   featured?: boolean;
+  fit?: 'cover' | 'contain';
 }
 
 export const SREEKER_EXHIBITS: GalleryArtwork[] = [
@@ -78,15 +79,16 @@ export const SREEKER_EXHIBITS: GalleryArtwork[] = [
     curatorNote: 'Eye contact mid-preparation — the unmistakable signature grin of Sreeker in his element.',
   },
   {
-    id: 'starlight-and-shades',
+    id: 'fifth-sem-topper',
     catalogNo: 'EX-06',
-    title: 'Starlight & Shades',
-    subtitle: 'Portrait Study II • Night Gala',
+    title: '5th Semester Topper of All Time',
+    subtitle: 'Honor Roll • CSE-A & Telugu Batch',
     kind: 'image',
-    src: '/gallery/sreeker-night-gala.jpg',
+    src: '/gallery/sreeker-topper-trophy.jpg',
     aspect: 'portrait',
     year: '2026',
-    medium: 'Archival Night Portrait',
-    curatorNote: 'Framed beneath warm string lights and white blossoms — sharp monochrome styling with tinted frames.',
+    medium: 'Commemorative Trophy Edition',
+    curatorNote: 'Crowned 5th Sem Topper in all subjects — a legend in the making, gold trophy in hand.',
+    fit: 'contain',
   },
 ];
